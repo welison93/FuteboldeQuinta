@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Gerenciador de Pagamentos do Futebol de Quinta</title>
+    
+    <!-- Configurações PWA -->
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Gestor Pro">
+    <meta name="theme-color" content="#16a34a">
+    
+    <!-- Ícone de Substituição (Bola de Futebol em SVG para evitar ícones externos errados) -->
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>⚽</text></svg>">
+    <link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>⚽</text></svg>">
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+        body { 
+            font-family: 'Inter', sans-serif; 
+            overscroll-behavior-y: contain;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .safe-top { padding-top: env(safe-area-inset-top); }
+        .modal-active { display: flex !important; animation: fadeIn 0.2s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen pb-20 select-none">
+
+    <!-- Header Fixo -->
+    <div class="sticky top-0 z-20 bg-white/90 backdrop-blur-md border-b border-gray-200 p-4 safe-top shadow-sm">
+        <div class="max-w-md mx-auto">
+            <p class="text-[10px] font-black text-gray-400 uppercase tracking-widest"> Futebol de Quinta</p>
+            <div class="flex items-center justify-between mt-1">
+                <span id="total-saldo" class="text-3xl font-bold text-green-600 tracking-tighter">R$ 0,00</span>
+                <button onclick="abrirModalSaldo()" class="bg-green-600 text-white p-2.5 rounded-2xl shadow-lg active:scale-90 transition-all">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+                    </svg>
+                </button>
+            </div>
+            <div class="flex gap-3 mt-3">
+                <div class="flex-1 bg-green-50 p-2 rounded-xl border border-green-100 text-center">
+                    <p class="text-[9px] text-green-600 font-bold uppercase">Pagos</p>
+                    <p id="count-pagos" class="text-lg font-bold text-green-700">0</p>
+                </div>
+                <div class="flex-1 bg-gray-50 p-2 rounded-xl border border-gray-200 text-center">
+                    <p class="text-[9px] text-gray-400 font-bold uppercase">Pendentes</p>
+                    <p id="count-pendentes" class="text-lg font-bold text-gray-600">0</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="max-w-md mx-auto p-4">
+        <div id="pwa-install-banner" class="hidden bg-blue-600 text-white p-4 rounded-2xl mb-4 shadow-lg flex items-center justify-between">
+            <div class="text-xs font-bold">Instalar Gestor Pro no telemóvel?</div>
+            <button onclick="installPWA()" class="bg-white text-blue-600 px-3 py-1 rounded-lg text-[10px] font-black uppercase">Instalar</button>
+        </div>
+
+        <!-- Tela Inicial: Configuração -->
+        <section id="setup-area" class="bg-white rounded-3xl p-6 shadow-sm border border-gray-100">
+            <h2 class="text-xl font-bold text-gray-800 mb-6 text-center">Nova Partida</h2>
+            <div class="space-y-5">
+                <div>
+                    <label class="text-[10px] font-black text-gray-400 uppercase ml-1">Lista do WhatsApp</label>
+                    <textarea id="lista-input" rows="8" class="w-full bg-gray-50 border-none rounded-2xl p-4 text-sm focus:ring-2 focus:ring-green-500 outline-none mt-1" placeholder="Nomes..."></textarea>
+                </div>
+                <div class="flex gap-3">
+                    <div class="flex-1">
+                        <label class="text-[10px] font-black text-gray-400 uppercase ml-1">Valor/Pessoa</label>
+                        <input type="number" id="valor-fixo" class="w-full bg-gray-50 border-none rounded-2xl p-4 text-lg font-bold outline-none focus:ring-2 focus:ring-green-500" placeholder="0,00">
+                    </div>
+                    <button onclick="gerarLista()" class="flex-[1.5] bg-blue-600 text-white font-black rounded-2xl py-4 shadow-xl active:scale-95 uppercase text-xs tracking-widest">Criar Lista</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- Tela Principal: Lista -->
+        <section id="lista-jogadores" class="hidden space-y-4">
+            <div class="flex justify-between items-center py-2">
+                <h3 class="font-bold text-gray-800 uppercase text-xs tracking-widest">Chamada do Jogo</h3>
+                <div class="flex gap-2">
+                    <button onclick="abrirModalAddNome()" class="bg-blue-600 text-white p-3 rounded-2xl shadow-md active:scale-90">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                            <path d="M8 9a3 3 0 100-6 3 3 0 000 6zM8 11a6 6 0 016 6H2a6 6 0 016-6zM16 7a1 1 0 10-2 0v1h-1a1 1 0 100 2h1v1a1 1 0 102 0v-1h1a1 1 0 100-2h-1V7z" />
+                        </svg>
+                    </button>
+                    <button onclick="abrirModalReset()" class="bg-red-50 text-red-600 font-bold px-4 py-2 rounded-2xl border border-red-100 text-[10px] uppercase">Zerar</button>
+                </div>
+            </div>
+            <div id="container-jogadores" class="space-y-3"></div>
+        </section>
+    </div>
+
+    <!-- Modais -->
+    <div id="modal-container" class="fixed inset-0 z-50 hidden bg-black/60 items-center justify-center p-6 backdrop-blur-sm">
+        <div id="m-saldo" class="hidden bg-white w-full max-w-xs rounded-[40px] p-8 shadow-2xl">
+            <h3 class="text-xl font-bold mb-4 text-center text-gray-800">Saldo Extra</h3>
+            <input type="number" id="v-extra" class="w-full bg-gray-50 border-none rounded-3xl p-6 text-3xl font-bold text-center mb-6 outline-none focus:ring-2 focus:ring-green-500" placeholder="0,00">
+            <button onclick="confirmarSaldoExtra()" class="w-full py-5 bg-green-600 text-white font-black rounded-3xl shadow-lg active:scale-95 uppercase text-xs mb-3">Salvar</button>
+            <button onclick="fecharModais()" class="w-full py-2 text-gray-400 font-bold text-xs uppercase">Fechar</button>
+        </div>
+
+        <div id="m-add" class="hidden bg-white w-full max-w-xs rounded-[40px] p-8 shadow-2xl">
+            <h3 class="text-xl font-bold mb-4 text-center text-gray-800">Adicionar Nome</h3>
+            <input type="text" id="n-input" class="w-full bg-gray-50 border-none rounded-3xl p-5 font-bold text-center mb-6 outline-none focus:ring-2 focus:ring-blue-500 uppercase" placeholder="Nome">
+            <button onclick="confirmarNovoJogador()" class="w-full py-5 bg-blue-600 text-white font-black rounded-3xl shadow-lg active:scale-95 uppercase text-xs mb-3">Confirmar</button>
+            <button onclick="fecharModais()" class="w-full py-2 text-gray-400 font-bold text-xs uppercase">Voltar</button>
+        </div>
+
+        <div id="m-reset" class="hidden bg-white w-full max-w-xs rounded-[40px] p-8 shadow-2xl text-center">
+            <div class="w-16 h-16 bg-red-50 text-red-600 rounded-full flex items-center justify-center mx-auto mb-4">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+            </div>
+            <h3 class="text-xl font-bold mb-2">Zerar Partida?</h3>
+            <p class="text-[10px] text-gray-400 mb-8 uppercase font-bold">Irás perder todos os dados atuais</p>
+            <button onclick="executarReset()" class="w-full py-5 bg-red-600 text-white font-black rounded-3xl shadow-lg active:scale-95 uppercase text-xs mb-3 tracking-widest">Apagar Tudo</button>
+            <button onclick="fecharModais()" class="w-full py-2 text-gray-400 font-bold text-xs uppercase">Manter Lista</button>
+        </div>
+    </div>
+
+    <script>
+        // PWA Setup
+        let deferredPrompt;
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            deferredPrompt = e;
+            document.getElementById('pwa-install-banner').classList.remove('hidden');
+        });
+
+        async function installPWA() {
+            if (deferredPrompt) {
+                deferredPrompt.prompt();
+                const { outcome } = await deferredPrompt.userChoice;
+                if (outcome === 'accepted') document.getElementById('pwa-install-banner').classList.add('hidden');
+                deferredPrompt = null;
+            }
+        }
+
+        // Service Worker Fake para PWA
+        if ('serviceWorker' in navigator) {
+            const swCode = `self.addEventListener('fetch', function(event) {});`;
+            const blob = new Blob([swCode], { type: 'text/javascript' });
+            const swUrl = URL.createObjectURL(blob);
+            navigator.serviceWorker.register(swUrl).catch(err => console.log('SW error', err));
+        }
+
+        // App Data
+        let jogadores = [];
+        let saldoExtra = 0;
+        let valorPorJogador = 0;
+
+        window.onload = () => {
+            const saved = localStorage.getItem('gestor_pro_data');
+            if (saved) {
+                const data = JSON.parse(saved);
+                jogadores = data.jogadores || [];
+                saldoExtra = data.saldoExtra || 0;
+                valorPorJogador = data.valorPorJogador || 0;
+                if(jogadores.length > 0) { mostrarListaUI(); renderizarLista(); }
+            }
+            atualizarFinanceiro();
+        };
+
+        function salvar() {
+            localStorage.setItem('gestor_pro_data', JSON.stringify({ jogadores, saldoExtra, valorPorJogador }));
+            atualizarFinanceiro();
+        }
+
+        function mostrarListaUI() {
+            document.getElementById('setup-area').classList.add('hidden');
+            document.getElementById('lista-jogadores').classList.remove('hidden');
+        }
+
+        function gerarLista() {
+            const texto = document.getElementById('lista-input').value;
+            const valorInput = document.getElementById('valor-fixo').value;
+            if (!texto.trim()) return;
+            valorPorJogador = parseFloat(valorInput) || 0;
+            const linhas = texto.split('\n').filter(l => l.trim() !== "");
+            jogadores = linhas.map((linha, index) => ({
+                id: Date.now() + index,
+                nome: linha.replace(/^\d+[\s.-]*/, '').trim().toUpperCase(),
+                pago: false
+            }));
+            mostrarListaUI();
+            renderizarLista();
+            salvar();
+        }
+
+        function togglePagamento(id) {
+            if (window.navigator.vibrate) window.navigator.vibrate(20);
+            jogadores = jogadores.map(j => (j.id === id ? { ...j, pago: !j.pago } : j));
+            renderizarLista();
+            salvar();
+        }
+
+        function renderizarLista() {
+            const container = document.getElementById('container-jogadores');
+            container.innerHTML = '';
+            
+            if (jogadores.length === 0) {
+                document.getElementById('setup-area').classList.remove('hidden');
+                document.getElementById('lista-jogadores').classList.add('hidden');
+                return;
+            }
+
+            jogadores.forEach(j => {
+                const item = document.createElement('div');
+                item.className = `flex items-center justify-between p-4 rounded-[24px] border transition-all active:scale-[0.98] ${j.pago ? 'bg-green-50 border-green-200 shadow-inner' : 'bg-white border-white shadow-sm'}`;
+                item.onclick = (e) => { if(!e.target.closest('button')) togglePagamento(j.id); };
+                item.innerHTML = `
+                    <div class="flex items-center gap-4">
+                        <div class="w-12 h-12 rounded-2xl flex items-center justify-center font-black text-lg ${j.pago ? 'bg-green-600 text-white' : 'bg-gray-100 text-gray-300'}">${j.nome.charAt(0)}</div>
+                        <div>
+                            <p class="font-bold text-gray-800 ${j.pago ? 'line-through opacity-30 italic' : ''}">${j.nome}</p>
+                            <p class="text-[8px] font-black tracking-widest uppercase ${j.pago ? 'text-green-600' : 'text-gray-300'}">${j.pago ? 'Pago ✓' : 'Pendente'}</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button onclick="removerJogador(${j.id})" class="p-2 text-gray-200 hover:text-red-400 transition-colors"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg></button>
+                        <div class="w-6 h-6 rounded-full border-2 flex items-center justify-center ${j.pago ? 'bg-green-600 border-green-600' : 'border-gray-200'}">
+                            ${j.pago ? '<svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path></svg>' : ''}
+                        </div>
+                    </div>
+                `;
+                container.appendChild(item);
+            });
+            atualizarFinanceiro();
+        }
+
+        function atualizarFinanceiro() {
+            const pagos = jogadores.filter(j => j.pago).length;
+            const total = (pagos * valorPorJogador) + saldoExtra;
+            document.getElementById('total-saldo').innerText = `R$ ${total.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`;
+            document.getElementById('count-pagos').innerText = pagos;
+            document.getElementById('count-pendentes').innerText = jogadores.length - pagos;
+        }
+
+        const mCont = document.getElementById('modal-container');
+        function fecharModais() { mCont.classList.remove('modal-active'); [...mCont.children].forEach(c => c.classList.add('hidden')); }
+        function abrirModalSaldo() { mCont.classList.add('modal-active'); document.getElementById('m-saldo').classList.remove('hidden'); document.getElementById('v-extra').focus(); }
+        function abrirModalAddNome() { mCont.classList.add('modal-active'); document.getElementById('m-add').classList.remove('hidden'); document.getElementById('n-input').focus(); }
+        function abrirModalReset() { mCont.classList.add('modal-active'); document.getElementById('m-reset').classList.remove('hidden'); }
+        
+        function confirmarSaldoExtra() { saldoExtra += parseFloat(document.getElementById('v-extra').value) || 0; document.getElementById('v-extra').value = ''; fecharModais(); salvar(); }
+        function confirmarNovoJogador() {
+            const n = document.getElementById('n-input').value.trim();
+            if(n) { jogadores.push({ id: Date.now(), nome: n.toUpperCase(), pago: false }); document.getElementById('n-input').value = ''; fecharModais(); renderizarLista(); salvar(); }
+        }
+        function removerJogador(id) { jogadores = jogadores.filter(j => j.id !== id); renderizarLista(); salvar(); }
+
+        function executarReset() {
+            jogadores = [];
+            saldoExtra = 0;
+            valorPorJogador = 0;
+            document.getElementById('lista-input').value = '';
+            document.getElementById('valor-fixo').value = '';
+            localStorage.clear(); // Limpa tudo mesmo
+            fecharModais();
+            renderizarLista();
+            atualizarFinanceiro();
+            document.getElementById('setup-area').classList.remove('hidden');
+            document.getElementById('lista-jogadores').classList.add('hidden');
+            if (window.navigator.vibrate) window.navigator.vibrate([50, 50, 50]);
+        }
+    </script>
+</body>
+</html>
